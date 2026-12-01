@@ -4872,7 +4872,7 @@ function raLinkWantedTitle() {
 
 // بيانات التحقق: المعلم بالـ PIN المحفوظ في الذاكرة، والطالب بما كتبه في حقلي الدخول
 function raAuthPayload() {
-  if (raTeacherPinMem) return { pin: raTeacherPinMem };
+  if (raTeacherPinMem) return { pin: raTP(raTeacherPinMem) };
   return raGetCred();
 }
 
@@ -5100,7 +5100,7 @@ async function raUnlockTeacherStories() {
   const pinEl = document.getElementById("teacherStoriesPin");
   const msg = document.getElementById("teacherStoriesLockMsg");
   const btn = document.getElementById("teacherStoriesUnlockBtn");
-  const pin = (pinEl.value || "").trim();
+  const pin = raTP((pinEl.value || "").trim());
   if (!pin) { msg.textContent = "Please enter the admin PIN."; return; }
   btn.disabled = true;
   msg.textContent = "Checking...";
@@ -5446,7 +5446,7 @@ async function raBlobToWavBase64(blob) {
 // يرسل الصوت إلى الخادم (فرع lazy:"stt" داخل getStories) ويعيد رده
 async function raTranscribeOnServer(wav) {
   const auth = isTeacherTestMode
-    ? { pin: (document.getElementById("teacherTestPin")?.value || "").trim() }
+    ? { pin: raTP((document.getElementById("teacherTestPin")?.value || "").trim()) }
     : raGetCred();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), RA_STT_TIMEOUT_MS);
@@ -5882,7 +5882,7 @@ finalUploadStatus.innerHTML =
       progress: raBuildProgressTag(),
       mediaType: document.querySelector('input[name="mediaType"]:checked')?.value || "audio",
       duration: window.recordingSeconds || 0,
-      adminPin: (document.getElementById("teacherTestPin")?.value || "").trim()
+      adminPin: raTP((document.getElementById("teacherTestPin")?.value || "").trim())
     };
   } else {
     // إذا كان طالباً حقيقياً مسجلاً دخول، نأخذ بياناته الديناميكية
@@ -5989,6 +5989,21 @@ function raPortalHomeBtn() {
   document.body.appendChild(b);
 }
 
+/* (حماية) مفتاح المعلم من رابطك الخاص: رابط الكراسة + #t=المفتاح. يُحفظ في الذاكرة ويُزال من الرابط.
+   بدون المفتاح لا تظهر واجهة المعلم، ويرفض الخادم أي محاولة رقم سري. */
+let RA_TKEY = "";
+try {
+  const tm = /(?:^#|&)t=([A-Za-z0-9]{16,64})/.exec(window.location.hash || "");
+  if (tm) {
+    RA_TKEY = tm[1];
+    history.replaceState(null, "", window.location.pathname + window.location.search + (window.location.hash || "").replace(/(^#|&)t=[A-Za-z0-9]{16,64}&?/, "$1").replace(/^#?&?$/, ""));
+  }
+} catch (e) {}
+function raTP(v) { v = String(v || ""); return (RA_TKEY && v && v.indexOf("|") < 0) ? RA_TKEY + "|" + v : v; }
+function raServerRedeem(code) {
+  return fetch(SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "portalRedeem", code: code }) }).then(function (r) { return r.json(); });
+}
+
 let raPortalTeacherPin = "";   // في ذاكرة الصفحة فقط، ويُنسى عند إغلاقها
 
 function raPortalWait(on) {
@@ -6034,12 +6049,14 @@ function raPortalInit(fromHashChange) {
   const m = /(?:^#|&)sso=([a-f0-9]{64})/.exec(window.location.hash || "");
   if (!m) {
     // تحديث الصفحة بعد الدخول من البوابة: نبقى في واجهة الطالب ويُطلب الدخول مرة أخرى
+    // بدون مفتاح المعلم لا تظهر واجهة المعلم لأحد: يرى الجميع واجهة الطالب فقط
+    if (!fromHashChange && !RA_TKEY && !new URLSearchParams(window.location.search).get("story")) { raPortalStudentView(""); return; }
     if (!fromHashChange && raPortalOn() && !new URLSearchParams(window.location.search).get("story")) raPortalStudentView("");
     return;
   }
   try { history.replaceState(null, "", window.location.pathname + window.location.search); } catch (e) {}
   raPortalWait(true);
-  raPortalPost({ action: "redeem", code: m[1] }).then(function (r) {
+  raServerRedeem(m[1]).then(function (r) {
     raPortalWait(false);
     if (r && r.ok && r.role === "teacher") { raPortalTeacher(r.pin); return; }
     try { sessionStorage.setItem("ra_portal_mode", "1"); } catch (e) {}
