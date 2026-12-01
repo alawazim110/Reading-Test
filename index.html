@@ -5945,5 +5945,136 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 </script>
 
+<script>
+/* ==========================================================================
+   (إضافة) الدخول من البوابة الموحّدة
+   - البوابة تفتح الصفحة برابط فيه #sso=رمز لمرة واحدة؛ نستبدله ببيانات الدخول من خادم البوابة.
+   - ولي الأمر/الطالب: ندخل بنفس دالة الدخول الأصلية executeDirectLogin، وتختفي أدوات المعلم كما في روابط ?story=.
+   - المعلم: تبقى لوحة المعلم، وتُفتح مكتبة القصص بالرقم السري تلقائياً (raUnlockTeacherStories الأصلية)،
+     ويُعبّأ الرقم السري في وضع التجربة. الرقم السري في ذاكرة الصفحة فقط.
+   - في الحالتين يظهر زر 🏠 للعودة إلى البوابة. لا تعديل على أي دالة قديمة.
+   - اترك RA_PORTAL_URL فارغاً لتعطيل كل ذلك.
+   ========================================================================== */
+const RA_PORTAL_URL = "https://script.google.com/macros/s/AKfycbyOf7VW2QSAelJp_J7uzLcpHgpFRiIhmBeXENBkt1Dwz5Q73YoYOeiZQLw4OCxo6Um2UQ/exec";   // رابط البوابة (Web app URL لمشروع Portal)
+
+function raPortalOn() { try { return sessionStorage.getItem("ra_portal_mode") === "1"; } catch (e) { return false; } }
+
+function raPortalStudentView(note) {
+  ["teacherDashboardCard", "storiesLoaderCard", "assignmentTitleCard", "editorTitle", "inputText",
+   "teacherToolbar", "teacherLinkSection", "prepareBtn"].forEach(function (id) {
+    const el = document.getElementById(id); if (el) el.style.display = "none";
+  });
+  if (!currentLoggedInStudent) {
+    document.getElementById("mainAppContent").style.display = "none";
+    document.getElementById("studentLoginWrapper").style.display = "block";
+  }
+  const t = document.getElementById("studentAssignmentTitleDisplay");
+  if (t && note) { t.textContent = note; t.style.display = "block"; }
+  document.body.style.visibility = "visible";
+  raPortalHomeBtn();
+}
+
+function raPortalHomeBtn() {
+  if (!RA_PORTAL_URL || document.getElementById("raPortalHome")) return;
+  const b = document.createElement("button");
+  b.id = "raPortalHome";
+  b.type = "button";
+  b.className = "btn btn-info";
+  b.innerHTML = '<i class="fa-solid fa-house"></i> <span style="font-family:Cairo,Fredoka,sans-serif">البوابة</span>';
+  b.style.cssText = "position:fixed;top:12px;left:12px;z-index:9000;margin:0;padding:9px 16px;font-size:14px;";
+  b.addEventListener("click", function () {
+    try { window.close(); } catch (e) {}
+    setTimeout(function () { window.location.href = RA_PORTAL_URL; }, 300);   // إن لم تُغلق النافذة
+  });
+  document.body.appendChild(b);
+}
+
+let raPortalTeacherPin = "";   // في ذاكرة الصفحة فقط، ويُنسى عند إغلاقها
+
+function raPortalWait(on) {
+  let w = document.getElementById("raPortalWait");
+  if (!on) { if (w) w.remove(); return; }
+  if (w) return;
+  w = document.createElement("div");
+  w.id = "raPortalWait";
+  w.style.cssText = "position:fixed;inset:0;z-index:9500;display:grid;place-items:center;background:#fff8ee;font:700 20px Cairo,Tahoma,sans-serif;color:#5b21b6;text-align:center";
+  w.innerHTML = "⏳<br>جارٍ الدخول من البوابة…";
+  document.body.appendChild(w);
+}
+
+function raPortalTeacher(pin) {
+  try { sessionStorage.removeItem("ra_portal_mode"); } catch (e) {}
+  raPortalTeacherPin = pin;
+  raPortalHomeBtn();
+  const lock = document.getElementById("teacherStoriesLock");
+  if (lock && lock.style.display !== "none" && typeof raUnlockTeacherStories === "function") {
+    document.getElementById("teacherStoriesPin").value = pin;
+    raUnlockTeacherStories();
+  }
+  document.body.style.visibility = "visible";
+}
+
+// وضع التجربة: نعبّئ الرقم السري تلقائياً للمعلم القادم من البوابة
+if (typeof activateTeacherTestMode === "function") {
+  const raOrigActivateTest = activateTeacherTestMode;
+  activateTeacherTestMode = function () {
+    raOrigActivateTest.apply(this, arguments);
+    const f = document.getElementById("teacherTestPin");
+    if (isTeacherTestMode && raPortalTeacherPin && f && !f.value) f.value = raPortalTeacherPin;
+  };
+}
+
+async function raPortalPost(payload) {
+  const r = await fetch(RA_PORTAL_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload) });
+  return r.json();
+}
+
+function raPortalInit(fromHashChange) {
+  if (!RA_PORTAL_URL) return;
+  const m = /(?:^#|&)sso=([a-f0-9]{64})/.exec(window.location.hash || "");
+  if (!m) {
+    // تحديث الصفحة بعد الدخول من البوابة: نبقى في واجهة الطالب ويُطلب الدخول مرة أخرى
+    if (!fromHashChange && raPortalOn() && !new URLSearchParams(window.location.search).get("story")) raPortalStudentView("");
+    return;
+  }
+  try { history.replaceState(null, "", window.location.pathname + window.location.search); } catch (e) {}
+  raPortalWait(true);
+  raPortalPost({ action: "redeem", code: m[1] }).then(function (r) {
+    raPortalWait(false);
+    if (r && r.ok && r.role === "teacher") { raPortalTeacher(r.pin); return; }
+    try { sessionStorage.setItem("ra_portal_mode", "1"); } catch (e) {}
+    raPortalStudentView("");
+    const t = document.getElementById("studentAssignmentTitleDisplay");
+    if (!r || !r.ok) {
+      if (t) { t.textContent = "انتهت صلاحية رابط البوابة. أدخل اسم المستخدم وكلمة المرور."; t.style.display = "block"; }
+      return;
+    }
+    if (t) t.style.display = "none";
+    document.getElementById("loginUsernameInput").value = r.username;
+    document.getElementById("loginPasswordInput").value = r.password;
+    return executeDirectLogin();
+  }).catch(function () {
+    raPortalWait(false);
+    raPortalStudentView("تعذّر الاتصال بالبوابة. أدخل اسم المستخدم وكلمة المرور.");
+  });
+}
+raPortalInit(false);
+window.addEventListener("hashchange", function () { if (!currentLoggedInStudent) raPortalInit(true); });
+
+// زر "تقارير الطالب": في وضع البوابة يفتح التقارير والطالب داخل حسابه (وإلا يبقى السلوك القديم)
+document.getElementById("raReportsBtn").addEventListener("click", function (ev) {
+  if (!RA_PORTAL_URL || !raCred.password) return;
+  ev.stopImmediatePropagation();
+  let w = null;
+  try { w = window.open("", "_blank"); } catch (e) {}
+  raPortalPost({ action: "open", user: raCred.username, pass: raCred.password, app: "reports" }).then(function (r) {
+    const url = (r && r.ok && r.url) ? r.url : RA_REPORTS_URL;
+    if (w && !w.closed) w.location.replace(url); else window.open(url, "_blank");
+  }).catch(function () {
+    if (w && !w.closed) w.location.replace(RA_REPORTS_URL); else window.open(RA_REPORTS_URL, "_blank");
+  });
+}, true);
+</script>
+
 </body>
 </html>
