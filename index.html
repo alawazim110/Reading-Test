@@ -6051,6 +6051,7 @@ function raPortalInit(fromHashChange) {
     // تحديث الصفحة بعد الدخول من البوابة: نبقى في واجهة الطالب ويُطلب الدخول مرة أخرى
     // بدون مفتاح المعلم لا تظهر واجهة المعلم لأحد: يرى الجميع واجهة الطالب فقط
     if (!fromHashChange && !RA_TKEY && !new URLSearchParams(window.location.search).get("story")) { raPortalStudentView(""); return; }
+    if (RA_TKEY) { try { sessionStorage.removeItem("ra_portal_mode"); } catch (e) {} return; }   // رابط المعلم الخاص: لا نفرض واجهة الطالب
     if (!fromHashChange && raPortalOn() && !new URLSearchParams(window.location.search).get("story")) raPortalStudentView("");
     return;
   }
