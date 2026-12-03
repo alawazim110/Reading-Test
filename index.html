@@ -5134,7 +5134,7 @@ let raPickerKey = "";
 
 /* ---------- (6-د) قفل القصص بالترتيب وتقدّم الطالب + زر تقارير الطالب (إضافة) ---------- */
 // رابط صفحة التقارير: يفتح في تبويب جديد عند الضغط على الزر (لا يُعرض كنص)
-const RA_REPORTS_URL = "https://script.google.com/macros/s/AKfycbzNVNtwVgTWxABKbAsIwotchBIapJRkOwJq7QeBdKYtx3dmgkwidhFJfG2nA03nS0Ub/exec";
+const RA_REPORTS_URL = "https://alawazim110.github.io/Reports/";
 let raProgRecorded = new Set();   // قصص سُجّلت وأُرسلت (من ورقة Results)
 let raProgReadOnly = new Set();   // قصص استمع لكل جملها دون إرسال (من ورقة Progress)
 let raProgReady = false;          // وصل التقدّم من الخادم؛ الخادم القديم لا يرسله فلا يُطبَّق أي قفل
@@ -6084,6 +6084,9 @@ document.getElementById("raReportsBtn").addEventListener("click", function (ev) 
   ev.stopImmediatePropagation();
   let w = null;
   try { w = window.open("", "_blank"); } catch (e) {}
+  try {   // شاشة انتظار بنفس ألوان التقارير بدل الصفحة البيضاء
+    if (w) { w.document.open(); w.document.write('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>التقارير</title><body dir="rtl" style="margin:0;min-height:100vh;display:grid;place-items:center;text-align:center;background:linear-gradient(135deg,#0E7490,#4338CA 55%,#A21CAF);color:#fff;font:700 20px system-ui,Tahoma,sans-serif"><div><div style="font-size:46px;margin-bottom:10px">⏳</div>جارٍ التحميل…</div></body>'); w.document.close(); }
+  } catch (e) {}
   raPortalPost({ action: "open", user: raCred.username, pass: raCred.password, app: "reports" }).then(function (r) {
     const url = (r && r.ok && r.url) ? r.url : RA_REPORTS_URL;
     if (w && !w.closed) w.location.replace(url); else window.open(url, "_blank");
