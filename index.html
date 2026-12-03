@@ -5991,12 +5991,16 @@ function raPortalHomeBtn() {
 
 /* (حماية) مفتاح المعلم من رابطك الخاص: رابط الكراسة + #t=المفتاح. يُحفظ في الذاكرة ويُزال من الرابط.
    بدون المفتاح لا تظهر واجهة المعلم، ويرفض الخادم أي محاولة رقم سري. */
-let RA_TKEY = "";
+let RA_TKEY = "", RA_TKEY_BAD = false;
 try {
-  const tm = /(?:^#|&)t=([A-Za-z0-9]{16,64})/.exec(window.location.hash || "");
+  const hs = window.location.hash || "", qs = window.location.search || "";
+  let tm = /(?:^#|&)t=([^&]*)/.exec(hs) || /[?&]t=([^&]*)/.exec(qs);
   if (tm) {
-    RA_TKEY = tm[1];
-    history.replaceState(null, "", window.location.pathname + window.location.search + (window.location.hash || "").replace(/(^#|&)t=[A-Za-z0-9]{16,64}&?/, "$1").replace(/^#?&?$/, ""));
+    const raw = decodeURIComponent(tm[1] || "").trim();
+    if (/^[A-Za-z0-9]{16,64}$/.test(raw)) RA_TKEY = raw; else RA_TKEY_BAD = true;
+    const cleanHash = hs.replace(/(^#|&)t=[^&]*&?/, "$1").replace(/^#?&?$/, "");
+    const cleanQs = qs.replace(/([?&])t=[^&]*&?/, "$1").replace(/[?&]$/, "");
+    history.replaceState(null, "", window.location.pathname + cleanQs + cleanHash);
   }
 } catch (e) {}
 function raTP(v) { v = String(v || ""); return (RA_TKEY && v && v.indexOf("|") < 0) ? RA_TKEY + "|" + v : v; }
@@ -6050,7 +6054,7 @@ function raPortalInit(fromHashChange) {
   if (!m) {
     // تحديث الصفحة بعد الدخول من البوابة: نبقى في واجهة الطالب ويُطلب الدخول مرة أخرى
     // بدون مفتاح المعلم لا تظهر واجهة المعلم لأحد: يرى الجميع واجهة الطالب فقط
-    if (!fromHashChange && !RA_TKEY && !new URLSearchParams(window.location.search).get("story")) { raPortalStudentView(""); return; }
+    if (!fromHashChange && !RA_TKEY && !new URLSearchParams(window.location.search).get("story")) { raPortalStudentView(RA_TKEY_BAD ? "مفتاح المعلم في الرابط غير صحيح: انسخ المفتاح كاملًا بعد t= دون مسافات أو نصوص أخرى." : ""); return; }
     if (RA_TKEY) { try { sessionStorage.removeItem("ra_portal_mode"); } catch (e) {} return; }   // رابط المعلم الخاص: لا نفرض واجهة الطالب
     if (!fromHashChange && raPortalOn() && !new URLSearchParams(window.location.search).get("story")) raPortalStudentView("");
     return;
