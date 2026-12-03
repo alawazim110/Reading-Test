@@ -6003,6 +6003,10 @@ try {
     history.replaceState(null, "", window.location.pathname + cleanQs + cleanHash);
   }
 } catch (e) {}
+// إذا أُضيف #t=المفتاح لرابط الصفحة وهي مفتوحة، لا يعيد المتصفح تحميلها؛ فنعيد التحميل ليُلتقط المفتاح
+window.addEventListener("hashchange", function () {
+  if (/(?:^#|&)t=[^&]+/.test(window.location.hash || "")) window.location.reload();
+});
 function raTP(v) { v = String(v || ""); return (RA_TKEY && v && v.indexOf("|") < 0) ? RA_TKEY + "|" + v : v; }
 function raServerRedeem(code) {
   return fetch(SCRIPT_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action: "portalRedeem", code: code }) }).then(function (r) { return r.json(); });
